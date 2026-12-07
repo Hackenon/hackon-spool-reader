@@ -47,9 +47,14 @@ inventory storage has JVM unit tests.
 
 ## Guesses and limits in this version
 
-- The friendly color name ("Orange", "Navy") is the nearest match in a small palette,
-  not Bambu's official color name, which is not stored on the tag. A lookup table from
-  the variant ID (e.g. `A00-A0`) to official names would fix that.
+- Color names are Bambu's official names ("Lime Green", "Jade White"), looked up from the
+  material ID and variant ID on the tag (e.g. `GFG02` + `G02-G1`) in a table taken from
+  Bambu Studio (`app/src/main/assets/bambu_colors.json`). The phone's language is used when
+  Bambu has a translation, else English. A color the table does not know (newer spools, or
+  manual entries) shows the nearest palette name marked with `≈`. Existing inventory entries
+  are renamed the first time the inventory is opened. To refresh the table from a newer
+  Bambu Studio install, run `python tools/update_bambu_colors.py` (optionally with the path
+  to `filaments_color_codes.json`).
 - Only sectors 0-4 are read; that is where all known filament data lives. The RSA signature
   in sectors 10-15 is not read or checked.
 - Two-color (dual color silk) handling follows parse.py but has only been tested with made-up data.
@@ -65,7 +70,8 @@ inventory storage has JVM unit tests.
     app/src/main/java/com/hackonsystems/spoolreader/
       BambuKeys.kt       key derivation from UID
       BambuTag.kt        decodes the tag blocks
-      ColorNames.kt      approximate color names
+      BambuColors.kt     Bambu's official color names (table in assets/bambu_colors.json)
+      ColorNames.kt      approximate color names (fallback)
       SpoolTagReader.kt  NFC / MIFARE Classic reading
       HomeActivity.kt    main screen (Scan spools / Check inventory)
       ScanActivity.kt    tag reading screen and add/update inventory dialogs
@@ -94,6 +100,11 @@ The tag format and the key derivation are documented by the
 [Bambu Research Group RFID-Tag-Guide](https://github.com/Bambu-Research-Group/RFID-Tag-Guide).
 This app is an independent reimplementation in Kotlin based on that documentation. It is not
 affiliated with, endorsed by, or supported by Bambu Lab. "Bambu Lab" is a trademark of its owner.
+
+The official color names and color values in `app/src/main/assets/bambu_colors.json` are
+extracted from `resources/profiles/BBL/filament/filaments_color_codes.json` in
+[Bambu Studio](https://github.com/bambulab/BambuStudio), which is licensed under the
+GNU AGPL v3, the same licence as this app.
 
 ## Licence
 

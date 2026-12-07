@@ -101,6 +101,31 @@ fun Context.askPercent(title: String, initial: Int, onCancel: () -> Unit = {}, o
         .showSticky()
 }
 
+/** Loads Bambu's official color table from assets once; null if it cannot be read. */
+object ColorTable {
+    @Volatile private var table: BambuColors? = null
+    @Volatile private var failed = false
+
+    fun get(context: Context): BambuColors? {
+        table?.let { return it }
+        if (failed) return null
+        return synchronized(this) {
+            table ?: try {
+                val json = context.applicationContext.assets.open("bambu_colors.json").bufferedReader().use { it.readText() }
+                BambuColors(json).also { table = it }
+            } catch (e: Exception) {
+                failed = true
+                null
+            }
+        }
+    }
+
+    fun language(): String = java.util.Locale.getDefault().language
+
+    fun nameFor(context: Context, t: BambuTag): String =
+        BambuColors.nameFor(get(context), t.materialId, t.variantId, t.colorHex, t.colors, language())
+}
+
 fun SpoolItem.colors(): List<Int> = colorHex.mapNotNull { InventoryJson.parseColor(it) }
 
 /**

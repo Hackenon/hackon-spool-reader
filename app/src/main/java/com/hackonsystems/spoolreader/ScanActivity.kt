@@ -161,7 +161,7 @@ class ScanActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
 
     private fun spoolLabel(t: BambuTag): String {
         val type = t.detailedFilamentType.ifBlank { t.filamentType }.ifBlank { "Unknown filament" }
-        val color = t.colors.joinToString(" / ") { ColorNames.nearest(it) }
+        val color = ColorTable.nameFor(this, t)
         return "$type, $color"
     }
 
@@ -184,7 +184,7 @@ class ScanActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
             .showSticky()
 
     private fun addSpool(t: BambuTag, percent: Int) {
-        val item = SpoolItem.fromTag(t, percent)
+        val item = SpoolItem.fromTag(t, percent, ColorTable.nameFor(this, t))
         store.add(item)
         updateInventoryState(item)
         status.setText(R.string.read_ok)
@@ -232,9 +232,7 @@ class ScanActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
         filamentTitle.text = t.detailedFilamentType.ifBlank { t.filamentType }.ifBlank { "Unknown filament" }
         swatches.showSwatches(t.colors, 72)
 
-        colorText.text = t.colors.indices.joinToString(" / ") { i ->
-            "${ColorNames.nearest(t.colors[i])}  ${t.colorHex[i]}"
-        }
+        colorText.text = ColorTable.nameFor(this, t) + "\n" + t.colorHex.joinToString(" / ")
 
         details.text = buildString {
             appendLine("Type: ${t.filamentType}")

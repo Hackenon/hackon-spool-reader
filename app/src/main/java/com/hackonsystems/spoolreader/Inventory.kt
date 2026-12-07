@@ -47,13 +47,13 @@ data class SpoolItem(
         fun spoolKey(tag: BambuTag): String =
             tag.trayUid.takeIf { it.isNotBlank() && it.any { c -> c != '0' } } ?: tag.uid
 
-        fun fromTag(tag: BambuTag, percentLeft: Int): SpoolItem = SpoolItem(
+        fun fromTag(tag: BambuTag, percentLeft: Int, colorName: String): SpoolItem = SpoolItem(
             trayUid = spoolKey(tag),
             tagUid = tag.uid,
             filamentType = tag.filamentType,
             detailedFilamentType = tag.detailedFilamentType,
             colorHex = tag.colorHex,
-            colorName = tag.colors.joinToString(" / ") { ColorNames.nearest(it) },
+            colorName = colorName,
             materialId = tag.materialId,
             variantId = tag.variantId,
             spoolWeightGrams = tag.spoolWeightGrams,
@@ -159,6 +159,23 @@ class InventoryStore(dir: File) {
         save()
     }
 
+    /**
+     * Gives scanned spools Bambu's official color name when the table knows their
+     * material and variant IDs. Returns how many entries changed.
+     */
+    fun backfillNames(table: BambuColors, language: String): Int {
+        val items = load()
+        var changed = 0
+        items.indices.forEach { i ->
+            val s = items[i]
+            if (s.source != SpoolItem.SOURCE_SCAN) return@forEach
+            val official = table.officialName(s.materialId, s.variantId, s.colorHex, language) ?: return@forEach
+            if (official != s.colorName) { items[i] = s.copy(colorName = official); changed++ }
+        }
+        if (changed > 0) save()
+        return changed
+    }
+
     fun delete(id: String) {
         if (load().removeAll { it.id == id }) save()
     }
@@ -190,7 +207,10 @@ class InventoryStore(dir: File) {
         @Volatile private var instance: InventoryStore? = null
         fun get(context: android.content.Context): InventoryStore =
             instance ?: synchronized(this) {
-                instance ?: InventoryStore(context.applicationContext.filesDir).also { instance = it }
+                instance ?: InventoryStore(context.applicationContext.filesDir).also { store ->
+                    instance = store
+                    ColorTable.get(context)?.let { store.backfillNames(it, ColorTable.language()) }
+                }
             }
     }
 }

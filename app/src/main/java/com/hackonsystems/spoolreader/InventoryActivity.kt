@@ -156,7 +156,7 @@ class InventoryActivity : AppCompatActivity() {
             }
             if (hexIn.isNotEmpty() && hex == null) { colorHex.error = getString(R.string.error_hex); return@setOnClickListener }
             val name = colorName.text.toString().trim().ifEmpty {
-                hex?.let { ColorNames.nearest(InventoryJson.parseColor(it)!!) } ?: ""
+                hex?.let { BambuColors.APPROX + ColorNames.nearest(InventoryJson.parseColor(it)!!) } ?: ""
             }
             store.add(SpoolItem(
                 filamentType = t,
