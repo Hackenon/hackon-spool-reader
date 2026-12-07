@@ -1,0 +1,196 @@
+// HackOn Spool Reader
+// Copyright (C) 2026 HackOn Systems
+//
+// This file is part of HackOn Spool Reader, licensed under the GNU Affero
+// General Public License v3.0 or later. It comes with NO WARRANTY, to the extent
+// permitted by law. See the LICENSE file or <https://www.gnu.org/licenses/>.
+
+package com.bambuspool.reader
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.util.UUID
+
+/** One spool in the inventory. Manual items have no trayUid/tagUid. */
+data class SpoolItem(
+    val id: String = UUID.randomUUID().toString(),
+    val trayUid: String = "",
+    val tagUid: String = "",
+    val filamentType: String = "",
+    val detailedFilamentType: String = "",
+    val colorHex: List<String> = emptyList(),   // "#RRGGBBAA" (tag format) or "#RRGGBB"
+    val colorName: String = "",
+    val materialId: String = "",
+    val variantId: String = "",
+    val spoolWeightGrams: Int = 0,
+    val percentLeft: Int = 100,
+    val addedAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = addedAt,
+    val source: String = SOURCE_SCAN,
+) {
+    val displayType: String
+        get() = detailedFilamentType.ifBlank { filamentType }.ifBlank { "Unknown filament" }
+
+    /** Approximate grams left, or null when the spool weight is unknown. */
+    val gramsLeft: Int?
+        get() = if (spoolWeightGrams > 0) spoolWeightGrams * percentLeft / 100 else null
+
+    companion object {
+        const val SOURCE_SCAN = "scan"
+        const val SOURCE_MANUAL = "manual"
+
+        /**
+         * The spool identity for a scanned tag. Both tags on a Bambu spool share the tray UID;
+         * fall back to the tag UID if block 9 could not be read.
+         */
+        fun spoolKey(tag: BambuTag): String =
+            tag.trayUid.takeIf { it.isNotBlank() && it.any { c -> c != '0' } } ?: tag.uid
+
+        fun fromTag(tag: BambuTag, percentLeft: Int): SpoolItem = SpoolItem(
+            trayUid = spoolKey(tag),
+            tagUid = tag.uid,
+            filamentType = tag.filamentType,
+            detailedFilamentType = tag.detailedFilamentType,
+            colorHex = tag.colorHex,
+            colorName = tag.colors.joinToString(" / ") { ColorNames.nearest(it) },
+            materialId = tag.materialId,
+            variantId = tag.variantId,
+            spoolWeightGrams = tag.spoolWeightGrams,
+            percentLeft = percentLeft.coerceIn(0, 100),
+            source = SOURCE_SCAN,
+        )
+    }
+}
+
+/** Pure JSON (de)serialization, kept separate from file I/O so it can be unit tested. */
+object InventoryJson {
+    fun toJson(items: List<SpoolItem>): String {
+        val arr = JSONArray()
+        items.forEach { s ->
+            arr.put(JSONObject().apply {
+                put("id", s.id)
+                put("trayUid", s.trayUid)
+                put("tagUid", s.tagUid)
+                put("filamentType", s.filamentType)
+                put("detailedFilamentType", s.detailedFilamentType)
+                put("colorHex", JSONArray(s.colorHex))
+                put("colorName", s.colorName)
+                put("materialId", s.materialId)
+                put("variantId", s.variantId)
+                put("spoolWeightGrams", s.spoolWeightGrams)
+                put("percentLeft", s.percentLeft)
+                put("addedAt", s.addedAt)
+                put("updatedAt", s.updatedAt)
+                put("source", s.source)
+            })
+        }
+        return arr.toString(2)
+    }
+
+    fun fromJson(json: String): List<SpoolItem> {
+        if (json.isBlank()) return emptyList()
+        val arr = JSONArray(json)
+        return (0 until arr.length()).map { i ->
+            val o = arr.getJSONObject(i)
+            val colors = o.optJSONArray("colorHex")
+            SpoolItem(
+                id = o.optString("id").ifBlank { UUID.randomUUID().toString() },
+                trayUid = o.optString("trayUid"),
+                tagUid = o.optString("tagUid"),
+                filamentType = o.optString("filamentType"),
+                detailedFilamentType = o.optString("detailedFilamentType"),
+                colorHex = if (colors == null) emptyList() else (0 until colors.length()).map { colors.getString(it) },
+                colorName = o.optString("colorName"),
+                materialId = o.optString("materialId"),
+                variantId = o.optString("variantId"),
+                spoolWeightGrams = o.optInt("spoolWeightGrams", 0),
+                percentLeft = o.optInt("percentLeft", 100),
+                addedAt = o.optLong("addedAt", 0L),
+                updatedAt = o.optLong("updatedAt", 0L),
+                source = o.optString("source", SpoolItem.SOURCE_SCAN),
+            )
+        }
+    }
+
+    /** Parses "#RRGGBBAA" (tag format), "#RRGGBB" or "RRGGBB" into an Android ARGB int, or null. */
+    fun parseColor(hex: String): Int? {
+        val h = hex.trim().removePrefix("#")
+        if (h.any { it.digitToIntOrNull(16) == null }) return null
+        return when (h.length) {
+            6 -> (0xFF000000 or h.toLong(16)).toInt()
+            8 -> {
+                val v = h.toLong(16)
+                val rgb = (v shr 8) and 0xFFFFFF
+                val a = v and 0xFF
+                ((a shl 24) or rgb).toInt()
+            }
+            else -> null
+        }
+    }
+
+    /** Sort order for the inventory list: filament type, then color name. */
+    fun sorted(items: List<SpoolItem>): List<SpoolItem> =
+        items.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER, SpoolItem::displayType)
+            .thenBy(String.CASE_INSENSITIVE_ORDER, SpoolItem::colorName))
+}
+
+/** Saves the inventory as a JSON array in filesDir/inventory.json. Call from the main thread. */
+class InventoryStore(dir: File) {
+    private val file = File(dir, "inventory.json")
+    private var cache: MutableList<SpoolItem>? = null
+
+    fun all(): List<SpoolItem> = load().toList()
+
+    fun count(): Int = load().size
+
+    fun findBySpoolKey(key: String): SpoolItem? =
+        if (key.isBlank()) null else load().firstOrNull { it.trayUid == key }
+
+    fun add(item: SpoolItem) {
+        load().add(item); save()
+    }
+
+    fun updatePercent(id: String, percent: Int) {
+        val items = load()
+        val i = items.indexOfFirst { it.id == id }
+        if (i < 0) return
+        items[i] = items[i].copy(percentLeft = percent.coerceIn(0, 100), updatedAt = System.currentTimeMillis())
+        save()
+    }
+
+    fun delete(id: String) {
+        if (load().removeAll { it.id == id }) save()
+    }
+
+    private fun load(): MutableList<SpoolItem> {
+        cache?.let { return it }
+        val items = if (file.exists()) {
+            try {
+                InventoryJson.fromJson(file.readText()).toMutableList()
+            } catch (e: Exception) {
+                // Keep the unreadable file instead of overwriting it on the next save.
+                file.renameTo(File(file.parentFile, "inventory.corrupt-${System.currentTimeMillis()}.json"))
+                mutableListOf()
+            }
+        } else mutableListOf()
+        cache = items
+        return items
+    }
+
+    private fun save() {
+        val tmp = File(file.parentFile, "inventory.json.tmp")
+        tmp.writeText(InventoryJson.toJson(load()))
+        if (!tmp.renameTo(file)) {
+            file.delete(); tmp.renameTo(file)
+        }
+    }
+
+    companion object {
+        @Volatile private var instance: InventoryStore? = null
+        fun get(context: android.content.Context): InventoryStore =
+            instance ?: synchronized(this) {
+                instance ?: InventoryStore(context.applicationContext.filesDir).also { instance = it }
+            }
+    }
+}

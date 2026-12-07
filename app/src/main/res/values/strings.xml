@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Spool Reader</string>
+    <string name="ready">Hold the back of your phone against the RFID tag on the side of the Bambu Lab spool.</string>
+    <string name="reading">Reading tag… keep the phone still.</string>
+    <string name="read_ok">Tag read. Hold the phone to the next spool to scan it.</string>
+    <string name="no_nfc">This phone has no NFC, so it cannot read spool tags.</string>
+    <string name="nfc_off">NFC is turned off. Turn it on to read spool tags.</string>
+    <string name="open_nfc_settings">Open NFC settings</string>
+    <string name="mifare_warning">Heads up: this phone does not report MIFARE Classic support. Bambu tags are MIFARE Classic 1K, which many phones without an NXP NFC chip (for example most Samsung and Pixel models) cannot read. You can still try.</string>
+    <string name="mifare_unsupported">Found a tag (UID %1$s), but this phone\'s NFC chip cannot read MIFARE Classic tags, which is what Bambu Lab spools use. A phone with an NXP NFC chip is needed.</string>
+    <string name="auth_failed">Found a tag (UID %1$s), but it would not unlock with the Bambu Lab keys. It is probably not a Bambu Lab spool tag.</string>
+    <string name="raw_title">Raw blocks (for debugging)</string>
+    <string name="scan_spools">Scan spools</string>
+    <string name="check_inventory">Check inventory</string>
+    <plurals name="inventory_count">
+        <item quantity="one">%d spool in inventory</item>
+        <item quantity="other">%d spools in inventory</item>
+    </plurals>
+    <string name="total_grams">, about %d g of filament</string>
+    <string name="add_spool_title">Add this spool?</string>
+    <string name="new_full_spool">New full spool</string>
+    <string name="partial_spool">Partial spool</string>
+    <string name="percent_left_prompt">How much is left?</string>
+    <string name="save">Save</string>
+    <string name="cancel">Cancel</string>
+    <string name="done">Done</string>
+    <string name="delete">Delete</string>
+    <string name="added_toast">Added to inventory (%d%% left)</string>
+    <string name="updated_toast">Updated: %d%% left</string>
+    <string name="removed_toast">Removed from inventory</string>
+    <string name="already_in_inventory">Already in inventory: %d%% left</string>
+    <string name="update_percent" formatted="false">Update % left</string>
+    <string name="remove_from_inventory">Remove</string>
+    <string name="delete_confirm_title">Delete this spool from inventory?</string>
+    <string name="not_in_inventory">Not in inventory</string>
+    <string name="in_inventory_state">In inventory: %d%% left</string>
+    <string name="empty_inventory">No spools yet. Scan a spool or add one manually.</string>
+    <string name="add_manually">Add manually</string>
+    <string name="hint_type">Filament type (e.g. PLA Basic)</string>
+    <string name="hint_color_name">Color name (e.g. Jade White)</string>
+    <string name="hint_color_hex">Color hex, optional (e.g. #FF8800)</string>
+    <string name="hint_weight">Spool weight in grams</string>
+    <string name="error_type">Enter a filament type</string>
+    <string name="error_hex">Use 6 hex digits, like #FF8800</string>
+    <string name="left_percent">%d%% left</string>
+    <string name="left_with_grams">%1$d%% left, about %2$d g</string>
+</resources>

@@ -1,0 +1,179 @@
+// HackOn Spool Reader
+// Copyright (C) 2026 HackOn Systems
+//
+// This file is part of HackOn Spool Reader, licensed under the GNU Affero
+// General Public License v3.0 or later. It comes with NO WARRANTY, to the extent
+// permitted by law. See the LICENSE file or <https://www.gnu.org/licenses/>.
+
+package com.bambuspool.reader
+
+import android.os.Bundle
+import android.text.InputType
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.EditText
+import android.widget.ImageButton
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+
+class InventoryActivity : AppCompatActivity() {
+    private lateinit var store: InventoryStore
+    private lateinit var list: RecyclerView
+    private lateinit var empty: TextView
+    private lateinit var summary: TextView
+    private val adapter = SpoolAdapter(::editPercent, ::confirmDelete)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_inventory)
+        supportActionBar?.setDisplayHomeAsUpEnabled(true)
+        setTitle(R.string.check_inventory)
+        store = InventoryStore.get(this)
+        list = findViewById(R.id.list)
+        empty = findViewById(R.id.empty)
+        summary = findViewById(R.id.summary)
+        list.layoutManager = LinearLayoutManager(this)
+        list.adapter = adapter
+        findViewById<Button>(R.id.addManual).setOnClickListener { addManually() }
+    }
+
+    override fun onSupportNavigateUp(): Boolean {
+        finish(); return true
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refresh()
+    }
+
+    private fun refresh() {
+        val items = InventoryJson.sorted(store.all())
+        adapter.submit(items)
+        empty.visibility = if (items.isEmpty()) View.VISIBLE else View.GONE
+        list.visibility = if (items.isEmpty()) View.GONE else View.VISIBLE
+        val grams = items.sumOf { it.gramsLeft ?: 0 }
+        summary.text = resources.getQuantityString(R.plurals.inventory_count, items.size, items.size) +
+            if (grams > 0) getString(R.string.total_grams, grams) else ""
+    }
+
+    private fun label(item: SpoolItem) = "${item.displayType}, ${item.colorName.ifBlank { "no color" }}"
+
+    private fun editPercent(item: SpoolItem) {
+        askPercent(label(item), item.percentLeft) { pct ->
+            store.updatePercent(item.id, pct)
+            refresh()
+        }
+    }
+
+    private fun confirmDelete(item: SpoolItem) {
+        AlertDialog.Builder(this)
+            .setTitle(R.string.delete_confirm_title)
+            .setMessage(label(item))
+            .setPositiveButton(R.string.delete) { _, _ ->
+                store.delete(item.id)
+                refresh()
+                Toast.makeText(this, R.string.removed_toast, Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun addManually() {
+        val pad = dp(20)
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, dp(8), pad, 0)
+        }
+        fun field(hint: Int, type: Int = InputType.TYPE_CLASS_TEXT, text: String = ""): EditText =
+            EditText(this).apply {
+                setHint(hint); inputType = type; setText(text)
+                form.addView(this)
+            }
+        val type = field(R.string.hint_type, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
+        val colorName = field(R.string.hint_color_name, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS)
+        val colorHex = field(R.string.hint_color_hex)
+        val weight = field(R.string.hint_weight, InputType.TYPE_CLASS_NUMBER, "1000")
+        form.addView(TextView(this).apply { setText(R.string.percent_left_prompt); setPadding(0, dp(12), 0, 0) })
+        val picker = PercentPicker(this, 100)
+        picker.view.setPadding(0, 0, 0, 0)
+        form.addView(picker.view)
+
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(R.string.add_manually)
+            .setView(android.widget.ScrollView(this).apply { addView(form) })
+            .setPositiveButton(R.string.save, null)   // overridden below so bad input keeps the dialog open
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val t = type.text.toString().trim()
+            if (t.isEmpty()) { type.error = getString(R.string.error_type); return@setOnClickListener }
+            val hexIn = colorHex.text.toString().trim()
+            val hex = if (hexIn.isEmpty()) null else InventoryJson.parseColor(hexIn)?.let {
+                "#" + hexIn.removePrefix("#").uppercase()
+            }
+            if (hexIn.isNotEmpty() && hex == null) { colorHex.error = getString(R.string.error_hex); return@setOnClickListener }
+            val name = colorName.text.toString().trim().ifEmpty {
+                hex?.let { ColorNames.nearest(InventoryJson.parseColor(it)!!) } ?: ""
+            }
+            store.add(SpoolItem(
+                filamentType = t,
+                detailedFilamentType = t,
+                colorHex = listOfNotNull(hex),
+                colorName = name,
+                spoolWeightGrams = weight.text.toString().toIntOrNull() ?: 0,
+                percentLeft = picker.value,
+                source = SpoolItem.SOURCE_MANUAL,
+            ))
+            dialog.dismiss()
+            refresh()
+            Toast.makeText(this, getString(R.string.added_toast, picker.value), Toast.LENGTH_SHORT).show()
+        }
+    }
+}
+
+private class SpoolAdapter(
+    private val onTap: (SpoolItem) -> Unit,
+    private val onDelete: (SpoolItem) -> Unit,
+) : RecyclerView.Adapter<SpoolAdapter.Holder>() {
+    private var items: List<SpoolItem> = emptyList()
+
+    @android.annotation.SuppressLint("NotifyDataSetChanged")
+    fun submit(newItems: List<SpoolItem>) {
+        items = newItems
+        notifyDataSetChanged()
+    }
+
+    class Holder(v: View) : RecyclerView.ViewHolder(v) {
+        val swatches: LinearLayout = v.findViewById(R.id.itemSwatches)
+        val type: TextView = v.findViewById(R.id.itemType)
+        val color: TextView = v.findViewById(R.id.itemColor)
+        val left: TextView = v.findViewById(R.id.itemLeft)
+        val delete: ImageButton = v.findViewById(R.id.itemDelete)
+    }
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder =
+        Holder(LayoutInflater.from(parent.context).inflate(R.layout.item_spool, parent, false))
+
+    override fun getItemCount() = items.size
+
+    override fun onBindViewHolder(h: Holder, position: Int) {
+        val item = items[position]
+        val ctx = h.itemView.context
+        h.swatches.showSwatches(item.colors().ifEmpty { listOf(0x00000000) }, 40)
+        h.type.text = item.displayType + if (item.source == SpoolItem.SOURCE_MANUAL) "  (manual)" else ""
+        h.color.text = listOf(item.colorName, item.colorHex.joinToString(" / "))
+            .filter { it.isNotBlank() }.joinToString("  ")
+        h.left.text = item.gramsLeft?.let { ctx.getString(R.string.left_with_grams, item.percentLeft, it) }
+            ?: ctx.getString(R.string.left_percent, item.percentLeft)
+        h.itemView.setOnClickListener { onTap(item) }
+        h.itemView.setOnLongClickListener { onDelete(item); true }
+        h.delete.setOnClickListener { onDelete(item) }
+    }
+}

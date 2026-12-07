@@ -1,0 +1,17 @@
+# Android Studio / Gradle local setup and build output (rebuilt on each machine)
+local.properties
+.gradle/
+.kotlin/
+build/
+app/build/
+captures/
+.idea/
+*.iml
+
+# Running changelog: working files, local only. Pending resets after each commit;
+# archive keeps a local copy of everything so nothing is ever lost.
+CHANGELOG.pending.md
+CHANGELOG.archive.md
+
+# Phone data pulled for debugging (never commit someone's spool inventory)
+inventory*.json
