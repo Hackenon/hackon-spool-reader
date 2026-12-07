@@ -15,3 +15,9 @@ CHANGELOG.archive.md
 
 # Phone data pulled for debugging (never commit someone's spool inventory)
 inventory*.json
+
+# Release signing key and its passwords: never in Git
+keystore.properties
+*.jks
+*.keystore
+signing/

@@ -5,8 +5,9 @@
 // General Public License v3.0 or later. It comes with NO WARRANTY, to the extent
 // permitted by law. See the LICENSE file or <https://www.gnu.org/licenses/>.
 
-package com.bambuspool.reader
+package com.hackonsystems.spoolreader
 
+import android.content.res.ColorStateList
 import android.os.Bundle
 import android.text.InputType
 import android.view.LayoutInflater
@@ -22,6 +23,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.button.MaterialButton
 
 class InventoryActivity : AppCompatActivity() {
     private lateinit var store: InventoryStore
@@ -29,6 +31,9 @@ class InventoryActivity : AppCompatActivity() {
     private lateinit var empty: TextView
     private lateinit var summary: TextView
     private val adapter = SpoolAdapter(::editPercent, ::confirmDelete)
+    private lateinit var sortButtons: Map<SortMode, MaterialButton>
+    private var sortMode = SortMode.TYPE
+    private var sortDescending = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -42,6 +47,36 @@ class InventoryActivity : AppCompatActivity() {
         list.layoutManager = LinearLayoutManager(this)
         list.adapter = adapter
         findViewById<Button>(R.id.addManual).setOnClickListener { addManually() }
+
+        val prefs = getPreferences(MODE_PRIVATE)
+        sortMode = runCatching { SortMode.valueOf(prefs.getString(PREF_SORT, null) ?: "") }.getOrDefault(SortMode.TYPE)
+        sortDescending = prefs.getBoolean(PREF_DESC, false)
+        sortButtons = mapOf(
+            SortMode.TYPE to findViewById(R.id.sortType),
+            SortMode.COLOR to findViewById(R.id.sortColor),
+            SortMode.USED to findViewById(R.id.sortUsed),
+        )
+        sortButtons.forEach { (mode, button) ->
+            button.setOnClickListener {
+                // Tapping the active sort flips its direction; another one switches to it.
+                if (mode == sortMode) sortDescending = !sortDescending
+                else { sortMode = mode; sortDescending = false }
+                prefs.edit().putString(PREF_SORT, sortMode.name).putBoolean(PREF_DESC, sortDescending).apply()
+                refresh()
+            }
+        }
+    }
+
+    private fun updateSortButtons() {
+        val phos = getColor(R.color.hackon_phos)
+        val black = getColor(R.color.hackon_bg)
+        val labels = mapOf(SortMode.TYPE to R.string.sort_type, SortMode.COLOR to R.string.sort_color, SortMode.USED to R.string.sort_used)
+        sortButtons.forEach { (mode, button) ->
+            val active = mode == sortMode
+            button.text = getString(labels.getValue(mode)) + if (active) (if (sortDescending) " ▼" else " ▲") else ""
+            button.backgroundTintList = ColorStateList.valueOf(if (active) phos else 0)
+            button.setTextColor(if (active) black else phos)
+        }
     }
 
     override fun onSupportNavigateUp(): Boolean {
@@ -54,7 +89,8 @@ class InventoryActivity : AppCompatActivity() {
     }
 
     private fun refresh() {
-        val items = InventoryJson.sorted(store.all())
+        updateSortButtons()
+        val items = InventorySort.sort(store.all(), sortMode, sortDescending)
         adapter.submit(items)
         empty.visibility = if (items.isEmpty()) View.VISIBLE else View.GONE
         list.visibility = if (items.isEmpty()) View.GONE else View.VISIBLE
@@ -82,7 +118,7 @@ class InventoryActivity : AppCompatActivity() {
                 Toast.makeText(this, R.string.removed_toast, Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton(R.string.cancel, null)
-            .show()
+            .showSticky()
     }
 
     private fun addManually() {
@@ -110,7 +146,7 @@ class InventoryActivity : AppCompatActivity() {
             .setView(android.widget.ScrollView(this).apply { addView(form) })
             .setPositiveButton(R.string.save, null)   // overridden below so bad input keeps the dialog open
             .setNegativeButton(R.string.cancel, null)
-            .show()
+            .showSticky()
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val t = type.text.toString().trim()
             if (t.isEmpty()) { type.error = getString(R.string.error_type); return@setOnClickListener }
@@ -137,6 +173,9 @@ class InventoryActivity : AppCompatActivity() {
         }
     }
 }
+
+private const val PREF_SORT = "sort_mode"
+private const val PREF_DESC = "sort_descending"
 
 private class SpoolAdapter(
     private val onTap: (SpoolItem) -> Unit,

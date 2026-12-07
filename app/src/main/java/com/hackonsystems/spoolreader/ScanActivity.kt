@@ -5,7 +5,7 @@
 // General Public License v3.0 or later. It comes with NO WARRANTY, to the extent
 // permitted by law. See the LICENSE file or <https://www.gnu.org/licenses/>.
 
-package com.bambuspool.reader
+package com.hackonsystems.spoolreader
 
 import android.content.Intent
 import android.nfc.NfcAdapter
@@ -122,6 +122,7 @@ class ScanActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
         if (isFinishing || isDestroyed) return
         when (result) {
             is ReadResult.Success -> {
+                saveDump(result)
                 showTag(result)
                 offerInventory(result.tag)
             }
@@ -137,6 +138,22 @@ class ScanActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
                 resultCard.visibility = View.GONE
                 status.text = result.message
             }
+        }
+    }
+
+    /**
+     * Keeps the raw blocks of the last read of each spool in filesDir/dumps/<spool key>.bin
+     * (16 bytes per block, unread blocks as zeros). Private app storage; useful for debugging
+     * and for building test data from real spools.
+     */
+    private fun saveDump(result: ReadResult.Success) {
+        try {
+            val dir = java.io.File(filesDir, "dumps").apply { mkdirs() }
+            val bytes = java.io.ByteArrayOutputStream()
+            result.rawBlocks.forEach { bytes.write(it ?: ByteArray(BambuTag.BLOCK_SIZE)) }
+            java.io.File(dir, SpoolItem.spoolKey(result.tag) + ".bin").writeBytes(bytes.toByteArray())
+        } catch (_: java.io.IOException) {
+            // A failed debug dump must never block reading the spool.
         }
     }
 
@@ -164,7 +181,7 @@ class ScanActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
                 activeDialog = askPercent(getString(R.string.partial_spool), 50) { pct -> addSpool(t, pct) }
             }
             .setNegativeButton(R.string.cancel, null)
-            .show()
+            .showSticky()
 
     private fun addSpool(t: BambuTag, percent: Int) {
         val item = SpoolItem.fromTag(t, percent)
@@ -196,9 +213,9 @@ class ScanActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
                         Toast.makeText(this, R.string.removed_toast, Toast.LENGTH_SHORT).show()
                     }
                     .setNegativeButton(R.string.cancel, null)
-                    .show()
+                    .showSticky()
             }
-            .show()
+            .showSticky()
 
     private fun updateInventoryState(item: SpoolItem?) {
         inventoryState.text = if (item == null) getString(R.string.not_in_inventory)

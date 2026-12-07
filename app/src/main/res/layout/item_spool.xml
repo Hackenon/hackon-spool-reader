@@ -2,10 +2,13 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="?android:attr/selectableItemBackground"
+    android:layout_marginTop="4dp"
+    android:layout_marginBottom="4dp"
+    android:background="@drawable/panel_border"
+    android:foreground="?android:attr/selectableItemBackground"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:paddingStart="16dp"
+    android:paddingStart="12dp"
     android:paddingTop="10dp"
     android:paddingEnd="4dp"
     android:paddingBottom="10dp">
@@ -26,22 +29,27 @@
 
         <TextView
             android:id="@+id/itemType"
+            style="@style/HackOn.Text.Glow"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:textSize="17sp"
+            android:shadowRadius="4"
+            android:textColor="@color/hackon_phos"
+            android:textSize="16sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/itemColor"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:textSize="14sp" />
+            android:textColor="@color/hackon_soft"
+            android:textSize="13sp" />
 
         <TextView
             android:id="@+id/itemLeft"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:textSize="15sp" />
+            android:textColor="@color/hackon_amber"
+            android:textSize="14sp" />
     </LinearLayout>
 
     <ImageButton
@@ -50,5 +58,6 @@
         android:layout_height="48dp"
         android:background="?android:attr/selectableItemBackgroundBorderless"
         android:contentDescription="@string/delete"
-        android:src="@android:drawable/ic_menu_delete" />
+        android:src="@android:drawable/ic_menu_delete"
+        android:tint="@color/hackon_phos" />
 </LinearLayout>

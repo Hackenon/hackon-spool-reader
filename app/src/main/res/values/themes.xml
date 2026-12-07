@@ -1,4 +1,138 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.SpoolReader" parent="Theme.MaterialComponents.DayNight.DarkActionBar" />
+    <!-- Dark-only HackOn Systems retro CRT terminal look. -->
+    <style name="Theme.SpoolReader" parent="Theme.MaterialComponents">
+        <item name="colorPrimary">@color/hackon_phos</item>
+        <item name="colorPrimaryVariant">@color/hackon_dim</item>
+        <item name="colorOnPrimary">@color/hackon_bg</item>
+        <item name="colorSecondary">@color/hackon_amber</item>
+        <item name="colorSecondaryVariant">@color/hackon_amber</item>
+        <item name="colorOnSecondary">@color/hackon_bg</item>
+        <item name="colorSurface">@color/hackon_bg</item>
+        <item name="colorOnSurface">@color/hackon_phos</item>
+        <item name="colorAccent">@color/hackon_phos</item>
+        <item name="colorControlNormal">@color/hackon_dim</item>
+        <item name="colorControlActivated">@color/hackon_phos</item>
+        <item name="colorControlHighlight">#3333FF66</item>
+        <item name="android:colorBackground">@color/hackon_bg</item>
+        <item name="android:windowBackground">@drawable/crt_background</item>
+        <item name="android:statusBarColor">@color/hackon_bg</item>
+        <item name="android:navigationBarColor">@color/hackon_bg</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:textColorPrimary">@color/hackon_phos</item>
+        <item name="android:textColorSecondary">@color/hackon_soft</item>
+        <item name="android:textColorHint">@color/hackon_hint</item>
+        <item name="android:fontFamily">monospace</item>
+        <item name="fontFamily">monospace</item>
+        <item name="android:typeface">monospace</item>
+        <item name="materialButtonStyle">@style/Widget.HackOn.Button.Primary</item>
+        <item name="actionBarStyle">@style/Widget.HackOn.ActionBar</item>
+        <item name="actionBarTheme">@style/ThemeOverlay.HackOn.ActionBar</item>
+        <item name="alertDialogTheme">@style/ThemeOverlay.HackOn.Dialog</item>
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.HackOn.Dialog</item>
+    </style>
+
+    <style name="Widget.HackOn.ActionBar" parent="Widget.MaterialComponents.ActionBar.Solid">
+        <item name="background">@drawable/actionbar_bg</item>
+        <item name="titleTextStyle">@style/TextAppearance.HackOn.ActionBarTitle</item>
+        <item name="elevation">0dp</item>
+    </style>
+
+    <style name="ThemeOverlay.HackOn.ActionBar" parent="ThemeOverlay.MaterialComponents.Dark.ActionBar">
+        <item name="colorControlNormal">@color/hackon_phos</item>
+        <item name="android:textColorPrimary">@color/hackon_amber</item>
+    </style>
+
+    <style name="TextAppearance.HackOn.ActionBarTitle" parent="TextAppearance.AppCompat.Widget.ActionBar.Title">
+        <item name="android:textColor">@color/hackon_amber</item>
+        <item name="android:fontFamily">monospace</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:letterSpacing">0.08</item>
+    </style>
+
+    <!-- Buttons: square corners, uppercase, letter-spaced, monospace. -->
+    <style name="Widget.HackOn.Button.Primary" parent="Widget.MaterialComponents.Button">
+        <item name="backgroundTint">@color/hackon_phos</item>
+        <item name="android:textColor">@color/hackon_bg</item>
+        <item name="cornerRadius">0dp</item>
+        <item name="android:fontFamily">monospace</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textAllCaps">true</item>
+        <item name="android:letterSpacing">0.15</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="rippleColor">#66000000</item>
+    </style>
+
+    <style name="Widget.HackOn.Button.Secondary" parent="Widget.MaterialComponents.Button.OutlinedButton">
+        <item name="strokeColor">@color/hackon_phos</item>
+        <item name="strokeWidth">1dp</item>
+        <item name="cornerRadius">0dp</item>
+        <item name="android:fontFamily">monospace</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textAllCaps">true</item>
+        <item name="android:letterSpacing">0.15</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="rippleColor">#3333FF66</item>
+    </style>
+
+    <style name="Widget.HackOn.Button.DialogText" parent="Widget.MaterialComponents.Button.TextButton.Dialog">
+        <item name="android:fontFamily">monospace</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:letterSpacing">0.08</item>
+        <item name="rippleColor">#3333FF66</item>
+    </style>
+
+    <!-- Dialogs: black panel with a 1dp dim green border, amber title. -->
+    <style name="ThemeOverlay.HackOn.Dialog" parent="ThemeOverlay.MaterialComponents.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/dialog_bg</item>
+        <!-- Accidental taps outside a dialog must not close it; Back still cancels. -->
+        <item name="android:windowCloseOnTouchOutside">false</item>
+        <item name="colorPrimary">@color/hackon_phos</item>
+        <item name="colorAccent">@color/hackon_phos</item>
+        <item name="colorSurface">@color/hackon_bg</item>
+        <item name="colorControlNormal">@color/hackon_dim</item>
+        <item name="colorControlActivated">@color/hackon_phos</item>
+        <item name="android:textColorPrimary">@color/hackon_phos</item>
+        <item name="android:textColorSecondary">@color/hackon_soft</item>
+        <item name="android:textColorHint">@color/hackon_hint</item>
+        <item name="android:fontFamily">monospace</item>
+        <item name="fontFamily">monospace</item>
+        <item name="android:windowTitleStyle">@style/HackOn.DialogTitle</item>
+        <item name="buttonBarPositiveButtonStyle">@style/Widget.HackOn.Button.DialogText</item>
+        <item name="buttonBarNegativeButtonStyle">@style/Widget.HackOn.Button.DialogText</item>
+        <item name="buttonBarNeutralButtonStyle">@style/Widget.HackOn.Button.DialogText</item>
+    </style>
+
+    <style name="HackOn.DialogTitle" parent="RtlOverlay.DialogWindowTitle.AppCompat">
+        <item name="android:textAppearance">@style/TextAppearance.HackOn.DialogTitle</item>
+    </style>
+
+    <style name="TextAppearance.HackOn.DialogTitle" parent="TextAppearance.AppCompat.Title">
+        <item name="android:textColor">@color/hackon_amber</item>
+        <item name="android:fontFamily">monospace</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <!-- Text styles used in layouts -->
+    <style name="HackOn.Text.Glow" parent="">
+        <item name="android:fontFamily">monospace</item>
+        <item name="android:shadowColor">@color/hackon_glow</item>
+        <item name="android:shadowRadius">8</item>
+        <item name="android:shadowDx">0</item>
+        <item name="android:shadowDy">0</item>
+    </style>
+
+    <style name="HackOn.Text.AmberTitle" parent="HackOn.Text.Glow">
+        <item name="android:textColor">@color/hackon_amber</item>
+        <item name="android:shadowColor">@color/hackon_amber_glow</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:letterSpacing">0.1</item>
+    </style>
+
+    <style name="HackOn.Text.Soft" parent="">
+        <item name="android:fontFamily">monospace</item>
+        <item name="android:textColor">@color/hackon_soft</item>
+    </style>
 </resources>

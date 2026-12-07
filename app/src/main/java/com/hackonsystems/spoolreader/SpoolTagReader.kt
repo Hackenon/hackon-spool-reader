@@ -5,7 +5,7 @@
 // General Public License v3.0 or later. It comes with NO WARRANTY, to the extent
 // permitted by law. See the LICENSE file or <https://www.gnu.org/licenses/>.
 
-package com.bambuspool.reader
+package com.hackonsystems.spoolreader
 
 import android.nfc.Tag
 import android.nfc.tech.MifareClassic

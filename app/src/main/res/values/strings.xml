@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Spool Reader</string>
+    <string name="app_name">HackOn Spool Reader</string>
+    <string name="hackon_systems">HackOn Systems</string>
+    <string name="home_title">SPOOL READER</string>
+    <string name="boot_line">C:\&gt; HACKON SYSTEMS :: SPOOL MODULE</string>
+    <string name="footer">// BAMBU LAB RFID · NFC · AGPL-3.0</string>
+    <string name="prompt">"&gt; "</string>
     <string name="ready">Hold the back of your phone against the RFID tag on the side of the Bambu Lab spool.</string>
     <string name="reading">Reading tag… keep the phone still.</string>
     <string name="read_ok">Tag read. Hold the phone to the next spool to scan it.</string>
@@ -10,7 +15,7 @@
     <string name="mifare_warning">Heads up: this phone does not report MIFARE Classic support. Bambu tags are MIFARE Classic 1K, which many phones without an NXP NFC chip (for example most Samsung and Pixel models) cannot read. You can still try.</string>
     <string name="mifare_unsupported">Found a tag (UID %1$s), but this phone\'s NFC chip cannot read MIFARE Classic tags, which is what Bambu Lab spools use. A phone with an NXP NFC chip is needed.</string>
     <string name="auth_failed">Found a tag (UID %1$s), but it would not unlock with the Bambu Lab keys. It is probably not a Bambu Lab spool tag.</string>
-    <string name="raw_title">Raw blocks (for debugging)</string>
+    <string name="raw_title">// RAW BLOCKS (DEBUG)</string>
     <string name="scan_spools">Scan spools</string>
     <string name="check_inventory">Check inventory</string>
     <plurals name="inventory_count">
@@ -45,4 +50,8 @@
     <string name="error_hex">Use 6 hex digits, like #FF8800</string>
     <string name="left_percent">%d%% left</string>
     <string name="left_with_grams">%1$d%% left, about %2$d g</string>
+    <string name="sort_by">SORT</string>
+    <string name="sort_type">Type</string>
+    <string name="sort_color">Color</string>
+    <string name="sort_used" formatted="false">% Used</string>
 </resources>

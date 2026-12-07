@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- HackOn Systems CRT palette (same values as hackonsystems style.css) -->
+<resources>
+    <color name="hackon_bg">#000000</color>
+    <color name="hackon_phos">#33FF66</color>
+    <color name="hackon_dim">#17632B</color>
+    <color name="hackon_soft">#BDECCB</color>
+    <color name="hackon_amber">#FFB000</color>
+    <color name="hackon_hint">#4FA866</color>
+    <color name="hackon_panel">#04170A</color>
+    <color name="hackon_glow">#CC33FF66</color>
+    <color name="hackon_amber_glow">#99FFB000</color>
+</resources>

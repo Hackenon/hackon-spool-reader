@@ -1,23 +1,48 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
 
+// Release signing is optional and kept outside the repo. Point to a keystore.properties with
+// -PkeystoreProperties=<path> or the KEYSTORE_PROPERTIES env var; the default is
+// ../signing/keystore.properties next to the repo folder. Without it, release builds are unsigned.
+val keystorePropsFile: File = (findProperty("keystoreProperties") as String?
+    ?: System.getenv("KEYSTORE_PROPERTIES"))
+    ?.let { file(it) }
+    ?: rootProject.file("../signing/keystore.properties")
+val keystoreProps: Properties? = keystorePropsFile.takeIf { it.isFile }?.let { f ->
+    Properties().apply { f.inputStream().use { load(it) } }
+}
+
 android {
-    namespace = "com.bambuspool.reader"
+    namespace = "com.hackonsystems.spoolreader"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.bambuspool.reader"
+        applicationId = "com.hackonsystems.spoolreader"
         minSdk = 26
         targetSdk = 35
         versionCode = 2
         versionName = "0.2.0"
     }
 
+    signingConfigs {
+        if (keystoreProps != null) {
+            create("release") {
+                storeFile = file(keystoreProps.getProperty("storeFile"))
+                storePassword = keystoreProps.getProperty("storePassword")
+                keyAlias = keystoreProps.getProperty("keyAlias")
+                keyPassword = keystoreProps.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            if (keystoreProps != null) signingConfig = signingConfigs.getByName("release")
         }
     }
     compileOptions {

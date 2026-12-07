@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Black screen with faint CRT scanlines (2px black / 2px very dark green), drawn behind content. -->
+<bitmap xmlns:android="http://schemas.android.com/apk/res/android"
+    android:src="@drawable/scanlines"
+    android:tileMode="repeat" />

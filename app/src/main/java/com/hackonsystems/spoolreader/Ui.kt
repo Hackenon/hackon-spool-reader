@@ -5,7 +5,7 @@
 // General Public License v3.0 or later. It comes with NO WARRANTY, to the extent
 // permitted by law. See the LICENSE file or <https://www.gnu.org/licenses/>.
 
-package com.bambuspool.reader
+package com.hackonsystems.spoolreader
 
 import android.content.Context
 import android.graphics.drawable.GradientDrawable
@@ -31,7 +31,7 @@ fun LinearLayout.showSwatches(colors: List<Int>, sizeDp: Int) {
         v.background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             setColor(argb)
-            setStroke(context.dp(2), 0xFF888888.toInt())
+            setStroke(context.dp(2), context.getColor(R.color.hackon_dim))
         }
         addView(v, LinearLayout.LayoutParams(size, size).apply { marginEnd = margin })
     }
@@ -61,7 +61,7 @@ class PercentPicker(context: Context, initial: Int) {
             setEms(3)
             setSelectAllOnFocus(true)
         }
-        val pct = TextView(context).apply { text = "%" ; textSize = 18f }
+        val pct = TextView(context).apply { text = "%"; textSize = 18f; setTextColor(context.getColor(R.color.hackon_amber)) }
         row.addView(seek, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         row.addView(number)
         row.addView(pct)
@@ -98,7 +98,17 @@ fun Context.askPercent(title: String, initial: Int, onCancel: () -> Unit = {}, o
         .setPositiveButton(R.string.save) { _, _ -> onOk(picker.value) }
         .setNegativeButton(R.string.cancel) { _, _ -> onCancel() }
         .setOnCancelListener { onCancel() }
-        .show()
+        .showSticky()
 }
 
 fun SpoolItem.colors(): List<Int> = colorHex.mapNotNull { InventoryJson.parseColor(it) }
+
+/**
+ * Shows the dialog so that a stray touch outside it does not close it.
+ * Back still cancels, and the dialog's own buttons work as usual.
+ */
+fun AlertDialog.Builder.showSticky(): AlertDialog =
+    create().apply {
+        setCanceledOnTouchOutside(false)
+        show()
+    }

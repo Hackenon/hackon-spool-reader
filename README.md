@@ -39,10 +39,11 @@ Command line alternative (needs the Android SDK; set `sdk.dir` in `local.propert
 
 ## What is tested
 
-The key derivation and parser were checked on a plain JVM against the repo's
-`examples/exampleDump.bin` and `exampleKeyfile.bin`: derived keys match the keyfile, and the
-dump decodes to PLA Basic, color #FF6A13 (orange), 1.75 mm, 220 °C. Reading real spools has been
-confirmed on a Pixel 4a (5G) (Android 14). The inventory storage has JVM unit tests.
+Unit tests decode raw dumps of two real Bambu Lab PETG HF spools (white and lime) read by this
+app, in `app/src/test/resources/dumps/`, and check key derivation regression values for their
+UIDs. The key derivation was also checked against the RFID-Tag-Guide's example keyfile while
+developing. Reading real spools has been confirmed on a Pixel 4a (5G) (Android 14). The
+inventory storage has JVM unit tests.
 
 ## Guesses and limits in this version
 
@@ -52,6 +53,8 @@ confirmed on a Pixel 4a (5G) (Android 14). The inventory storage has JVM unit te
 - Only sectors 0-4 are read; that is where all known filament data lives. The RSA signature
   in sectors 10-15 is not read or checked.
 - Two-color (dual color silk) handling follows parse.py but has only been tested with made-up data.
+- The app keeps the raw blocks of the last read of each spool in its private storage
+  (`files/dumps/<tray UID>.bin`) for debugging and test data.
 - Build: Gradle 9.1.0, AGP 8.13.0, Kotlin 2.2.20, compileSdk 35, minSdk 26 (Android 8).
   Gradle 9.1+ is needed when building with Android Studio's bundled Java 25.
 - The inventory is stored only on the phone (`inventory.json` in the app's private storage).
@@ -59,7 +62,7 @@ confirmed on a Pixel 4a (5G) (Android 14). The inventory storage has JVM unit te
 
 ## Files
 
-    app/src/main/java/com/bambuspool/reader/
+    app/src/main/java/com/hackonsystems/spoolreader/
       BambuKeys.kt       key derivation from UID
       BambuTag.kt        decodes the tag blocks
       ColorNames.kt      approximate color names
@@ -69,7 +72,7 @@ confirmed on a Pixel 4a (5G) (Android 14). The inventory storage has JVM unit te
       InventoryActivity.kt  inventory list, edit % left, delete, add manually
       Inventory.kt       inventory data, JSON storage
       Ui.kt              color swatches and % left picker
-    app/src/test/...     unit tests with the RFID-Tag-Guide example dump
+    app/src/test/...     unit tests with dumps of real spools
 
 ## Changelog
 
@@ -94,7 +97,7 @@ affiliated with, endorsed by, or supported by Bambu Lab. "Bambu Lab" is a tradem
 
 ## Licence
 
-HackOn Spool Reader is free and open source under the **GNU Affero General Public License
+HackOn Spool Reader is free (no paid version) and open source under the **GNU Affero General Public License
 v3.0 or later (AGPL-3.0)**; see [`LICENSE`](LICENSE). You may use, study, modify and share it;
 but if you distribute it, **or run a modified version as a network service**, you must make
 your version's complete source available under the same licence.
