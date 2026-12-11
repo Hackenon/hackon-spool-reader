@@ -12,7 +12,11 @@ import org.json.JSONObject
 import java.io.File
 import java.util.UUID
 
-/** One spool in the inventory. Manual items have no trayUid/tagUid. */
+/**
+ * One spool in the inventory, from any supported ecosystem. Manual items have no trayUid/tagUid.
+ * [trayUid] is the spool's identity key: Bambu's tray UID, or the tag UID for QIDI
+ * (QIDI tags carry no spool serial number).
+ */
 data class SpoolItem(
     val id: String = UUID.randomUUID().toString(),
     val trayUid: String = "",
@@ -21,6 +25,7 @@ data class SpoolItem(
     val detailedFilamentType: String = "",
     val colorHex: List<String> = emptyList(),   // "#RRGGBBAA" (tag format) or "#RRGGBB"
     val colorName: String = "",
+    val brand: String = "",                     // filament brand when the tag says (OpenSpool, OpenTag3D, Anycubic)
     val materialId: String = "",
     val variantId: String = "",
     val spoolWeightGrams: Int = 0,
@@ -28,6 +33,7 @@ data class SpoolItem(
     val addedAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = addedAt,
     val source: String = SOURCE_SCAN,
+    val ecosystem: Ecosystem = Ecosystem.OTHER,
 ) {
     val displayType: String
         get() = detailedFilamentType.ifBlank { filamentType }.ifBlank { "Unknown filament" }
@@ -59,6 +65,58 @@ data class SpoolItem(
             spoolWeightGrams = tag.spoolWeightGrams,
             percentLeft = percentLeft.coerceIn(0, 100),
             source = SOURCE_SCAN,
+            ecosystem = Ecosystem.BAMBU,
+        )
+
+        /** QIDI has no spool serial, so the tag UID is the spool key. */
+        fun qidiKey(tag: QidiTag): String = tag.uid
+
+        /** OpenSpool, OpenTag3D and Anycubic tags carry no spool serial, so the tag UID is the key. */
+        fun tagKey(uid: String): String = uid
+
+        private fun nearestName(argb: Int) = BambuColors.APPROX + ColorNames.nearest(argb)
+        private fun hex(argb: Int) = "#%06X".format(argb and 0xFFFFFF)
+
+        fun fromOpenSpool(tag: OpenSpoolTag, percentLeft: Int): SpoolItem = SpoolItem(
+            trayUid = tagKey(tag.uid), tagUid = tag.uid,
+            filamentType = tag.type, detailedFilamentType = tag.type,
+            colorHex = listOfNotNull(tag.colorHex),
+            colorName = tag.colorArgb?.let(::nearestName) ?: "",
+            brand = tag.brand,
+            percentLeft = percentLeft.coerceIn(0, 100),
+            source = SOURCE_SCAN, ecosystem = Ecosystem.OPENSPOOL,
+        )
+
+        fun fromOpenTag3D(tag: OpenTag3DTag, percentLeft: Int): SpoolItem = SpoolItem(
+            trayUid = tagKey(tag.uid), tagUid = tag.uid,
+            filamentType = tag.baseMaterial, detailedFilamentType = tag.detailedMaterial,
+            colorHex = tag.colorsArgb.map(::hex),
+            colorName = tag.colorName.ifBlank { tag.colorsArgb.firstOrNull()?.let(::nearestName) ?: "" },
+            brand = tag.brand,
+            spoolWeightGrams = tag.targetWeightG,
+            percentLeft = percentLeft.coerceIn(0, 100),
+            source = SOURCE_SCAN, ecosystem = Ecosystem.OPENTAG3D,
+        )
+
+        fun fromAnycubic(tag: AnycubicTag, percentLeft: Int): SpoolItem = SpoolItem(
+            trayUid = tagKey(tag.uid), tagUid = tag.uid,
+            filamentType = tag.material, detailedFilamentType = tag.material,
+            colorHex = listOf(tag.colorHex), colorName = nearestName(tag.colorArgb),
+            brand = tag.brand,
+            percentLeft = percentLeft.coerceIn(0, 100),
+            source = SOURCE_SCAN, ecosystem = Ecosystem.ANYCUBIC,
+        )
+
+        fun fromQidi(tag: QidiTag, percentLeft: Int, colorName: String): SpoolItem = SpoolItem(
+            trayUid = qidiKey(tag),
+            tagUid = tag.uid,
+            filamentType = tag.filamentType,
+            detailedFilamentType = tag.materialName,
+            colorHex = listOf(tag.colorHex),
+            colorName = colorName,
+            percentLeft = percentLeft.coerceIn(0, 100),
+            source = SOURCE_SCAN,
+            ecosystem = Ecosystem.QIDI,
         )
     }
 }
@@ -76,6 +134,7 @@ object InventoryJson {
                 put("detailedFilamentType", s.detailedFilamentType)
                 put("colorHex", JSONArray(s.colorHex))
                 put("colorName", s.colorName)
+                put("brand", s.brand)
                 put("materialId", s.materialId)
                 put("variantId", s.variantId)
                 put("spoolWeightGrams", s.spoolWeightGrams)
@@ -83,6 +142,7 @@ object InventoryJson {
                 put("addedAt", s.addedAt)
                 put("updatedAt", s.updatedAt)
                 put("source", s.source)
+                put("ecosystem", s.ecosystem.id)
             })
         }
         return arr.toString(2)
@@ -94,6 +154,7 @@ object InventoryJson {
         return (0 until arr.length()).map { i ->
             val o = arr.getJSONObject(i)
             val colors = o.optJSONArray("colorHex")
+            val source = o.optString("source", SpoolItem.SOURCE_SCAN)
             SpoolItem(
                 id = o.optString("id").ifBlank { UUID.randomUUID().toString() },
                 trayUid = o.optString("trayUid"),
@@ -102,13 +163,18 @@ object InventoryJson {
                 detailedFilamentType = o.optString("detailedFilamentType"),
                 colorHex = if (colors == null) emptyList() else (0 until colors.length()).map { colors.getString(it) },
                 colorName = o.optString("colorName"),
+                brand = o.optString("brand"),
                 materialId = o.optString("materialId"),
                 variantId = o.optString("variantId"),
                 spoolWeightGrams = o.optInt("spoolWeightGrams", 0),
                 percentLeft = o.optInt("percentLeft", 100),
                 addedAt = o.optLong("addedAt", 0L),
                 updatedAt = o.optLong("updatedAt", 0L),
-                source = o.optString("source", SpoolItem.SOURCE_SCAN),
+                source = source,
+                // Files from before multi-brand support have no ecosystem: scanned spools were
+                // all Bambu Lab, manual entries have none.
+                ecosystem = Ecosystem.fromId(o.optString("ecosystem"))
+                    ?: if (source == SpoolItem.SOURCE_MANUAL) Ecosystem.OTHER else Ecosystem.BAMBU,
             )
         }
     }
@@ -168,12 +234,18 @@ class InventoryStore(dir: File) {
         var changed = 0
         items.indices.forEach { i ->
             val s = items[i]
-            if (s.source != SpoolItem.SOURCE_SCAN) return@forEach
+            if (s.source != SpoolItem.SOURCE_SCAN || s.ecosystem != Ecosystem.BAMBU) return@forEach
             val official = table.officialName(s.materialId, s.variantId, s.colorHex, language) ?: return@forEach
             if (official != s.colorName) { items[i] = s.copy(colorName = official); changed++ }
         }
         if (changed > 0) save()
         return changed
+    }
+
+    /** Replaces the whole list (used by the CSV import after merging). */
+    fun replaceAll(items: List<SpoolItem>) {
+        val list = load()
+        list.clear(); list.addAll(items); save()
     }
 
     fun delete(id: String) {

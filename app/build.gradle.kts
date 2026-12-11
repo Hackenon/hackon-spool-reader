@@ -7,11 +7,11 @@ plugins {
 
 // Release signing is optional and kept outside the repo. Point to a keystore.properties with
 // -PkeystoreProperties=<path> or the KEYSTORE_PROPERTIES env var; the default is
-// ../signing/keystore.properties next to the repo folder. Without it, release builds are unsigned.
+// ../04_Secrets/keystore.properties next to the repo folder. Without it, release builds are unsigned.
 val keystorePropsFile: File = (findProperty("keystoreProperties") as String?
     ?: System.getenv("KEYSTORE_PROPERTIES"))
     ?.let { file(it) }
-    ?: rootProject.file("../signing/keystore.properties")
+    ?: rootProject.file("../04_Secrets/keystore.properties")
 val keystoreProps: Properties? = keystorePropsFile.takeIf { it.isFile }?.let { f ->
     Properties().apply { f.inputStream().use { load(it) } }
 }
@@ -24,8 +24,8 @@ android {
         applicationId = "com.hackonsystems.spoolreader"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "0.4.0"
     }
 
     signingConfigs {

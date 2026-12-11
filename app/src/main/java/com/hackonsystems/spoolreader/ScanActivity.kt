@@ -122,9 +122,52 @@ class ScanActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
         if (isFinishing || isDestroyed) return
         when (result) {
             is ReadResult.Success -> {
-                saveDump(result)
+                saveDump(SpoolItem.spoolKey(result.tag), result.rawBlocks)
                 showTag(result)
-                offerInventory(result.tag)
+                val t = result.tag
+                offerInventory(SpoolItem.spoolKey(t), spoolLabel(t)) { pct ->
+                    SpoolItem.fromTag(t, pct, ColorTable.nameFor(this, t))
+                }
+            }
+            is ReadResult.QidiSuccess -> {
+                saveDump("qidi-" + SpoolItem.qidiKey(result.tag), result.rawBlocks)
+                showQidiTag(result)
+                val t = result.tag
+                offerInventory(SpoolItem.qidiKey(t), qidiLabel(t)) { pct ->
+                    SpoolItem.fromQidi(t, pct, qidiColorName(t))
+                }
+            }
+            is ReadResult.OpenSpoolSuccess -> {
+                saveDump("openspool-" + result.tag.uid, result.rawBlocks)
+                showOpenSpool(result)
+                val t = result.tag
+                offerInventory(SpoolItem.tagKey(t.uid), "OpenSpool ${t.type}, ${t.brand}".trimEnd(',', ' ')) { pct ->
+                    SpoolItem.fromOpenSpool(t, pct)
+                }
+            }
+            is ReadResult.OpenTag3DSuccess -> {
+                saveDump("opentag3d-" + result.tag.uid, result.rawBlocks)
+                showOpenTag3D(result)
+                val t = result.tag
+                offerInventory(SpoolItem.tagKey(t.uid), "${t.brand} ${t.detailedMaterial}".trim()) { pct ->
+                    SpoolItem.fromOpenTag3D(t, pct)
+                }
+            }
+            is ReadResult.AnycubicSuccess -> {
+                saveDump("anycubic-" + result.tag.uid, result.rawBlocks)
+                showAnycubic(result)
+                val t = result.tag
+                offerInventory(SpoolItem.tagKey(t.uid), "Anycubic ${t.material}") { pct ->
+                    SpoolItem.fromAnycubic(t, pct)
+                }
+            }
+            is ReadResult.UnknownTag -> {
+                resultCard.visibility = View.GONE
+                status.text = getString(R.string.unknown_tag, result.uidHex)
+            }
+            is ReadResult.NoFilamentData -> {
+                resultCard.visibility = View.GONE
+                status.text = getString(R.string.no_filament_data, result.uidHex)
             }
             is ReadResult.MifareUnsupported -> {
                 resultCard.visibility = View.GONE
@@ -142,16 +185,17 @@ class ScanActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
     }
 
     /**
-     * Keeps the raw blocks of the last read of each spool in filesDir/dumps/<spool key>.bin
+     * Keeps the raw blocks of the last read of each spool in filesDir/dumps/<name>.bin
      * (16 bytes per block, unread blocks as zeros). Private app storage; useful for debugging
-     * and for building test data from real spools.
+     * and for building test data from real spools. Bambu dumps are named by spool key,
+     * QIDI dumps "qidi-<tag UID>".
      */
-    private fun saveDump(result: ReadResult.Success) {
+    private fun saveDump(name: String, rawBlocks: List<ByteArray?>) {
         try {
             val dir = java.io.File(filesDir, "dumps").apply { mkdirs() }
             val bytes = java.io.ByteArrayOutputStream()
-            result.rawBlocks.forEach { bytes.write(it ?: ByteArray(BambuTag.BLOCK_SIZE)) }
-            java.io.File(dir, SpoolItem.spoolKey(result.tag) + ".bin").writeBytes(bytes.toByteArray())
+            rawBlocks.forEach { bytes.write(it ?: ByteArray(BambuTag.BLOCK_SIZE)) }
+            java.io.File(dir, "$name.bin").writeBytes(bytes.toByteArray())
         } catch (_: java.io.IOException) {
             // A failed debug dump must never block reading the spool.
         }
@@ -165,26 +209,31 @@ class ScanActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
         return "$type, $color"
     }
 
-    private fun offerInventory(t: BambuTag) {
+    private fun qidiColorName(t: QidiTag): String = BambuColors.APPROX + ColorNames.nearest(t.colorArgb)
+
+    private fun qidiLabel(t: QidiTag): String = "QIDI ${t.materialName}, ${qidiColorName(t)}"
+
+    /** Offers to add the scanned spool (any ecosystem) or, if it is already there, to update it. */
+    private fun offerInventory(key: String, label: String, build: (percent: Int) -> SpoolItem) {
         if (dialogOpen()) return
-        val existing = store.findBySpoolKey(SpoolItem.spoolKey(t))
+        val existing = store.findBySpoolKey(key)
         updateInventoryState(existing)
-        activeDialog = if (existing == null) askAdd(t) else askExisting(existing)
+        activeDialog = if (existing == null) askAdd(label, build) else askExisting(existing)
     }
 
-    private fun askAdd(t: BambuTag): AlertDialog =
+    private fun askAdd(label: String, build: (percent: Int) -> SpoolItem): AlertDialog =
         AlertDialog.Builder(this)
             .setTitle(R.string.add_spool_title)
-            .setMessage(spoolLabel(t))
-            .setPositiveButton(R.string.new_full_spool) { _, _ -> addSpool(t, 100) }
+            .setMessage(label)
+            .setPositiveButton(R.string.new_full_spool) { _, _ -> addSpool(build, 100) }
             .setNeutralButton(R.string.partial_spool) { _, _ ->
-                activeDialog = askPercent(getString(R.string.partial_spool), 50) { pct -> addSpool(t, pct) }
+                activeDialog = askPercent(getString(R.string.partial_spool), 50) { pct -> addSpool(build, pct) }
             }
             .setNegativeButton(R.string.cancel, null)
             .showSticky()
 
-    private fun addSpool(t: BambuTag, percent: Int) {
-        val item = SpoolItem.fromTag(t, percent, ColorTable.nameFor(this, t))
+    private fun addSpool(build: (percent: Int) -> SpoolItem, percent: Int) {
+        val item = build(percent)
         store.add(item)
         updateInventoryState(item)
         status.setText(R.string.read_ok)
@@ -235,6 +284,7 @@ class ScanActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
         colorText.text = ColorTable.nameFor(this, t) + "\n" + t.colorHex.joinToString(" / ")
 
         details.text = buildString {
+            appendLine("System: ${Ecosystem.BAMBU.label}")
             appendLine("Type: ${t.filamentType}")
             appendLine("Material ID: ${t.materialId}   Variant: ${t.variantId}")
             appendLine("Diameter: %.2f mm   Spool: %d g   Length: %d m".format(t.filamentDiameterMm, t.spoolWeightGrams, t.filamentLengthM))
@@ -249,5 +299,91 @@ class ScanActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
         raw.text = result.rawBlocks.mapIndexed { i, b ->
             "%02d: %s".format(i, b?.joinToString(" ") { "%02X".format(it) } ?: "(not read)")
         }.joinToString("\n")
+    }
+
+    private fun showQidiTag(result: ReadResult.QidiSuccess) {
+        val t = result.tag
+        status.setText(R.string.read_ok)
+        resultCard.visibility = View.VISIBLE
+
+        filamentTitle.text = t.materialName
+        swatches.showSwatches(listOf(t.colorArgb), 72)
+        colorText.text = qidiColorName(t) + "\n" + t.colorHex
+
+        details.text = buildString {
+            appendLine("System: ${Ecosystem.QIDI.label}")
+            appendLine("Type: ${t.filamentType}")
+            appendLine("Material code: ${t.materialCode}   Color code: ${t.colorCode}")
+            appendLine("Manufacturer code: ${t.manufacturerCode}")
+            appendLine("Tag UID: ${t.uid}")
+            append(getString(R.string.qidi_note))
+        }
+
+        raw.text = result.rawBlocks.mapIndexed { i, b ->
+            "%02d: %s".format(i, b?.joinToString(" ") { "%02X".format(it) } ?: "(not read)")
+        }.joinToString("\n")
+    }
+
+    private fun showRaw(rawBlocks: List<ByteArray?>) {
+        raw.text = rawBlocks.mapIndexed { i, b ->
+            "%02d: %s".format(i, b?.joinToString(" ") { "%02X".format(it) } ?: "(not read)")
+        }.joinToString("\n")
+    }
+
+    private fun showOpenSpool(result: ReadResult.OpenSpoolSuccess) {
+        val t = result.tag
+        status.setText(R.string.read_ok)
+        resultCard.visibility = View.VISIBLE
+        filamentTitle.text = t.type
+        swatches.showSwatches(listOfNotNull(t.colorArgb), 72)
+        colorText.text = (t.colorArgb?.let { BambuColors.APPROX + ColorNames.nearest(it) } ?: "") + "\n" + (t.colorHex ?: "")
+        details.text = buildString {
+            appendLine("System: ${Ecosystem.OPENSPOOL.label}")
+            appendLine("Type: ${t.type}   Brand: ${t.brand.ifBlank { "-" }}")
+            appendLine("Temperature: ${t.minTempC ?: "?"}–${t.maxTempC ?: "?"} °C   Format version: ${t.version.ifBlank { "?" }}")
+            appendLine("Tag UID: ${t.uid}")
+            append(getString(R.string.openspool_note))
+        }
+        showRaw(result.rawBlocks)
+    }
+
+    private fun showOpenTag3D(result: ReadResult.OpenTag3DSuccess) {
+        val t = result.tag
+        status.setText(R.string.read_ok)
+        resultCard.visibility = View.VISIBLE
+        filamentTitle.text = t.detailedMaterial
+        swatches.showSwatches(t.colorsArgb.ifEmpty { listOf(0x00000000) }, 72)
+        colorText.text = t.colorName.ifBlank { t.colorsArgb.firstOrNull()?.let { BambuColors.APPROX + ColorNames.nearest(it) } ?: "" } +
+            "\n" + t.colorsArgb.joinToString(" / ") { "#%06X".format(it and 0xFFFFFF) }
+        details.text = buildString {
+            appendLine("System: ${Ecosystem.OPENTAG3D.label}")
+            appendLine("Brand: ${t.brand.ifBlank { "-" }}   SKU: ${t.sku.ifBlank { "-" }}")
+            appendLine("Diameter: %.2f mm   Weight: %d g   Empty spool: %d g   Length: %d m".format(t.diameterMm, t.targetWeightG, t.emptySpoolG, t.lengthM))
+            appendLine("Print: ${t.minPrintC}–${t.maxPrintC} °C (target ${t.targetPrintC})   Bed: ${t.bedMinC}–${t.bedMaxC} °C (target ${t.bedTargetC})")
+            appendLine("Density: %.3f g/cm³".format(t.densityGcm3))
+            if (t.manufactureDate.isNotEmpty()) appendLine("Produced: ${t.manufactureDate}")
+            if (t.serial.isNotBlank()) appendLine("Batch / serial: ${t.serial}")
+            appendLine("Tag format: OpenTag3D ${t.versionText}" + if (t.newerThanKnown) " (newer than this app knows; some fields may be missed)" else "")
+            append("Tag UID: ${t.uid}")
+        }
+        showRaw(result.rawBlocks)
+    }
+
+    private fun showAnycubic(result: ReadResult.AnycubicSuccess) {
+        val t = result.tag
+        status.setText(R.string.read_ok)
+        resultCard.visibility = View.VISIBLE
+        filamentTitle.text = t.material
+        swatches.showSwatches(listOf(t.colorArgb), 72)
+        colorText.text = BambuColors.APPROX + ColorNames.nearest(t.colorArgb) + "\n" + t.colorHex
+        details.text = buildString {
+            appendLine("System: ${Ecosystem.ANYCUBIC.label}")
+            appendLine("Brand: ${t.brand.ifBlank { "-" }}   SKU: ${t.sku.ifBlank { "-" }}")
+            appendLine("Diameter: %.2f mm   Length: %d m".format(t.diameterMm, t.lengthM))
+            appendLine("Nozzle: ${t.nozzleMinC}–${t.nozzleMaxC} °C   Bed: ${t.bedMinC}–${t.bedMaxC} °C")
+            appendLine("Tag UID: ${t.uid}")
+            append(getString(R.string.anycubic_note))
+        }
+        showRaw(result.rawBlocks)
     }
 }

@@ -8,6 +8,8 @@
 package com.hackonsystems.spoolreader
 
 import android.content.res.ColorStateList
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.text.InputType
 import android.view.LayoutInflater
@@ -19,11 +21,15 @@ import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import androidx.core.content.FileProvider
 import com.google.android.material.button.MaterialButton
+import java.io.File
+import java.time.LocalDate
 
 class InventoryActivity : AppCompatActivity() {
     private lateinit var store: InventoryStore
@@ -34,6 +40,13 @@ class InventoryActivity : AppCompatActivity() {
     private lateinit var sortButtons: Map<SortMode, MaterialButton>
     private var sortMode = SortMode.TYPE
     private var sortDescending = false
+
+    private val saveCsv = registerForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        if (uri != null) writeCsv(uri)
+    }
+    private val openCsv = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) readCsv(uri)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -47,6 +60,7 @@ class InventoryActivity : AppCompatActivity() {
         list.layoutManager = LinearLayoutManager(this)
         list.adapter = adapter
         findViewById<Button>(R.id.addManual).setOnClickListener { addManually() }
+        findViewById<Button>(R.id.spreadsheet).setOnClickListener { spreadsheetMenu() }
 
         val prefs = getPreferences(MODE_PRIVATE)
         sortMode = runCatching { SortMode.valueOf(prefs.getString(PREF_SORT, null) ?: "") }.getOrDefault(SortMode.TYPE)
@@ -97,6 +111,79 @@ class InventoryActivity : AppCompatActivity() {
         val grams = items.sumOf { it.gramsLeft ?: 0 }
         summary.text = resources.getQuantityString(R.plurals.inventory_count, items.size, items.size) +
             if (grams > 0) getString(R.string.total_grams, grams) else ""
+    }
+
+    private fun csvName() = "spool-inventory-${LocalDate.now()}.csv"
+
+    private fun spreadsheetMenu() {
+        val choices = arrayOf(getString(R.string.export_share), getString(R.string.export_save), getString(R.string.import_csv))
+        AlertDialog.Builder(this)
+            .setTitle(R.string.spreadsheet_title)
+            .setItems(choices) { _, which ->
+                when (which) {
+                    0 -> shareCsv()
+                    1 -> if (store.count() == 0) toastEmpty() else saveCsv.launch(csvName())
+                    else -> openCsv.launch(arrayOf("*/*"))
+                }
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .showSticky()
+    }
+
+    private fun toastEmpty() = Toast.makeText(this, R.string.export_empty, Toast.LENGTH_SHORT).show()
+
+    private fun shareCsv() {
+        if (store.count() == 0) { toastEmpty(); return }
+        try {
+            val dir = File(cacheDir, "exports").apply { mkdirs() }
+            dir.listFiles()?.forEach { it.delete() }
+            val file = File(dir, csvName())
+            file.writeText(InventoryCsv.toCsv(store.all()), Charsets.UTF_8)
+            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/csv"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_SUBJECT, file.name)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(send, getString(R.string.export_share)))
+        } catch (e: Exception) {
+            Toast.makeText(this, getString(R.string.export_failed, e.message ?: ""), Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun writeCsv(uri: Uri) {
+        try {
+            val items = store.all()
+            contentResolver.openOutputStream(uri, "wt")!!.use { it.write(InventoryCsv.toCsv(items).toByteArray(Charsets.UTF_8)) }
+            Toast.makeText(this, getString(R.string.export_saved_toast, items.size), Toast.LENGTH_SHORT).show()
+        } catch (e: Exception) {
+            Toast.makeText(this, getString(R.string.export_failed, e.message ?: ""), Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun readCsv(uri: Uri) {
+        val parsed = try {
+            val bytes = contentResolver.openInputStream(uri)!!.use { it.readBytes() }
+            InventoryCsv.parse(String(bytes, Charsets.UTF_8))
+        } catch (e: Exception) { null }
+        if (parsed == null) {
+            Toast.makeText(this, R.string.import_failed, Toast.LENGTH_LONG).show(); return
+        }
+        val merge = InventoryCsv.merge(store.all(), parsed.items)
+        if (merge.added == 0 && merge.updated == 0) {
+            Toast.makeText(this, R.string.import_nothing, Toast.LENGTH_LONG).show(); return
+        }
+        AlertDialog.Builder(this)
+            .setTitle(R.string.import_confirm_title)
+            .setMessage(getString(R.string.import_confirm_message, merge.added, merge.updated, merge.unchanged, parsed.skipped))
+            .setPositiveButton(R.string.import_button) { _, _ ->
+                store.replaceAll(merge.items)
+                refresh()
+                Toast.makeText(this, getString(R.string.import_done_toast, merge.added, merge.updated), Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .showSticky()
     }
 
     private fun label(item: SpoolItem) = "${item.displayType}, ${item.colorName.ifBlank { "no color" }}"
@@ -166,6 +253,7 @@ class InventoryActivity : AppCompatActivity() {
                 spoolWeightGrams = weight.text.toString().toIntOrNull() ?: 0,
                 percentLeft = picker.value,
                 source = SpoolItem.SOURCE_MANUAL,
+                ecosystem = Ecosystem.OTHER,
             ))
             dialog.dismiss()
             refresh()
@@ -191,6 +279,7 @@ private class SpoolAdapter(
 
     class Holder(v: View) : RecyclerView.ViewHolder(v) {
         val swatches: LinearLayout = v.findViewById(R.id.itemSwatches)
+        val ecosystem: TextView = v.findViewById(R.id.itemEcosystem)
         val type: TextView = v.findViewById(R.id.itemType)
         val color: TextView = v.findViewById(R.id.itemColor)
         val left: TextView = v.findViewById(R.id.itemLeft)
@@ -206,6 +295,9 @@ private class SpoolAdapter(
         val item = items[position]
         val ctx = h.itemView.context
         h.swatches.showSwatches(item.colors().ifEmpty { listOf(0x00000000) }, 40)
+        // Manual entries have no tag, so there is no ecosystem to show.
+        h.ecosystem.text = item.ecosystem.label + if (item.brand.isBlank()) "" else "  ·  ${item.brand}"
+        h.ecosystem.visibility = if (item.ecosystem == Ecosystem.OTHER) View.GONE else View.VISIBLE
         h.type.text = item.displayType + if (item.source == SpoolItem.SOURCE_MANUAL) "  (manual)" else ""
         h.color.text = listOf(item.colorName, item.colorHex.joinToString(" / "))
             .filter { it.isNotBlank() }.joinToString("  ")

@@ -64,6 +64,28 @@ class InventoryJsonTest {
     }
 
     @Test
+    fun ecosystemRoundTripsAndOldFilesAreMigrated() {
+        val qidi = scanned.copy(id = "q1", trayUid = "11223344", ecosystem = Ecosystem.QIDI)
+        val bambu = scanned.copy(id = "b1", ecosystem = Ecosystem.BAMBU)
+        assertEquals(listOf(qidi, bambu), InventoryJson.fromJson(InventoryJson.toJson(listOf(qidi, bambu))))
+
+        // inventory.json written before multi-brand support has no "ecosystem" field.
+        val old = InventoryJson.fromJson(
+            """[{"id":"s","source":"scan","filamentType":"PLA"},{"id":"m","source":"manual","filamentType":"PETG"},""" +
+                """{"id":"u","source":"scan","ecosystem":"from-the-future"}]"""
+        )
+        assertEquals(Ecosystem.BAMBU, old[0].ecosystem)
+        assertEquals(Ecosystem.OTHER, old[1].ecosystem)
+        assertEquals(Ecosystem.BAMBU, old[2].ecosystem)               // unknown id falls back like a missing one
+    }
+
+    @Test
+    fun fromTagIsBambu() {
+        val blank = BambuTag.parse(List(18) { null })
+        assertEquals(Ecosystem.BAMBU, SpoolItem.fromTag(blank, 100, "x").ecosystem)
+    }
+
+    @Test
     fun spoolKeyFallsBackToTagUid() {
         val blank = BambuTag.parse(List(18) { null })
         assertEquals(blank.uid, SpoolItem.spoolKey(blank))

@@ -28,6 +28,16 @@
         android:orientation="vertical">
 
         <TextView
+            android:id="@+id/itemEcosystem"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:letterSpacing="0.1"
+            android:textAllCaps="true"
+            android:textColor="@color/hackon_soft"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+
+        <TextView
             android:id="@+id/itemType"
             style="@style/HackOn.Text.Glow"
             android:layout_width="match_parent"
